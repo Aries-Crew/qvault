@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ⚠️ 由 `asp render gate` 產生 — 勿手改(單一事實源:asp-gate.yaml)
-# source sha256: e42b23a5f5b3c92b1d34e3a686c52892d4377a7ca7e7be53b11c679cd856f519
+# source sha256: 7e7a7634a4aad1caa4999af6c534676c5cdd535bddc6002b01acf02e9998fda0
 # renderer sha256: 79afcad25c856c7376762fa998fa81a161cd81254a629e7b1d17560d665ec0b6
 # ↑ 渲染器座標(#605):src/asp_cli/render.py+schema.py 的內容雜湊——asp-gate.yaml 沒動而渲染器動了時,只有這一行會變
 # gate 子集:secrets, commit-format, python-lint, adr-draft, fact-check, unicode-safety, render-drift, vendor-verify
@@ -276,7 +276,9 @@ _conclude() {  # 結論行 —— 「通過」要說得起(#654);紅燈一次看
 # 而不是各自再宣告一次(#604)。
 export ASP_GATE_INTEGRATION_REF='develop'
 
-run_check 'secrets' blocker 'gitleaks' 0 'gitleaks' 'detect' '--no-git'
+if require_inputs 'secrets' blocker 'cmd:gitleaks'; then
+  run_check 'secrets' blocker 'gitleaks' 0 'gitleaks' 'detect' '--no-git' '--redact' '-v'
+fi
 _check_commit_format() {  # PR 情境驗範圍內所有非 merge commit;工作卷情境驗 <ASP_GATE_WORK_SHA>..HEAD ^<ASP_GATE_BASE_SHA>(work sha 未宣告時 <ASP_GATE_BASE_SHA>..HEAD,兩者皆未宣告時 origin/develop..HEAD);本機非 PR 情境驗最近一筆
   local range msgs bad=0 exempt=0 n=0 line sha m bsha_ok=0 wsha_ok=0 by_base=0 excl=
   if [ -n "${GITHUB_BASE_REF:-}" ]; then
