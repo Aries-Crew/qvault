@@ -31,6 +31,10 @@ AES-256-GCM 信封 + 可插拔 KEK 層。Rust/Tauri GUI 與打包**不在**自�
 - 密碼碼優先寫**已知答案測試向量**(KAT):同一輸入+金鑰+nonce → 固定輸出,跨實作可對。
 - 覆蓋 tamper 的每一個欄位(magic/version/algo-id/salt/nonce/ct/tag 各改一 byte)。
 
+### commit 型別:worker 不要用 `ci:`
+
+本 repo 的 `asp-gate.yaml` 收 `feat|fix|docs|refactor|test|chore|ci|revert`,比 asp-ng 自己的清單多一個 `ci`。broker 代發前的快檢用的是 asp-ng 自己的清單(不含 `ci`),所以 worker 寫 `ci:` 會在本 repo 的 CI 綠、卻被 broker 拒發(#24 實錄:分支上三筆 `ci:` commit 讓四世用盡)。人手動提交可以用 `ci:`;經 broker 代發的 commit 改用 `chore(ci):`。
+
 ### 代發前的 gate 快檢(asp-ng 的 `python-lint`)——**完成前必須自己先過**
 
 broker 在代發你的 commit 之前,會用 **asp-ng 自己的 ruff 規則**檢查你改到的 `.py`;紅了就不代發,這一世記為失敗。這道檢查自 2026-12 起也列在本 repo 的 `asp-gate.yaml`(同一份規則 vendored 在 `policies/ruff.toml`,PR 的 `asp-gate` workflow 會跑),但 broker 那一側的失敗訊息也可能只到「gate 快檢未通過:`python-lint`」一句為止——**所以要在完成前自己跑過**(#22 實錄:同一個錯連燒 4 世後被隔離)。

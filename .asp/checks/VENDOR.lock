@@ -1,7 +1,10 @@
 # .asp/checks/VENDOR.lock — vendored 檢查本體來源記錄
 # 格式:<檔名> <上游 repo> <上游路徑> <sha256> <ref>;<檔名> 相對於本檔所在目錄
 # 更新方式:自上游重新 vendoring 後以 sha256sum 更新對應列;勿就地改檔。
-# 註:.asp/gate.sh 與 .asp/ci.sh 是渲染物,不列此處——由 render-drift 以 source sha256 對帳。
+# 註:.asp/gate.sh 與 .asp/ci.sh 是渲染物,不列此處。**渲染物的本體沒有任何檢查在對帳**:
+#     render-drift 只比渲染物 header 記的 asp-gate.yaml 雜湊(asp-gate.yaml 改了而沒重渲染時判紅),
+#     不比本體——手改 gate.sh(例如把一支 blocker 降成 warning)它看不出來,要靠人審這兩個檔的 diff。
+#     本檔自己也不在對帳範圍內:改 vendored 檔並同筆更新這裡的 sha、或刪掉那一列,vendor-verify 都是綠的。
 # upstream-checked: 2026-12-22
 python-lint.sh Aries-Crew/asp-ng .asp/checks/python-lint.sh 613ef7cc2d046a5ef8adce3ac0dd23a0315e7b864eb724da0e0c967f38b79a1d v1.1.12
 adr-draft.sh Aries-Crew/asp-ng .asp/checks/adr-draft.sh 56d4f307270444541ac72b20ac565379f12bae27e1ce2670f68e3958197e1fb0 v1.1.12

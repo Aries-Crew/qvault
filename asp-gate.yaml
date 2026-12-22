@@ -7,7 +7,7 @@
 # 檢查本體 vendored 自 asp-ng,來源記在 .asp/checks/VENDOR.lock。
 #
 # 沒有接的 asp-ng 檢查與理由:
-#   gitleaks(asp-ng 版)   本 repo 已有 secrets(asp-ci.yml 的 secrets job),不重複掃
+#   gitleaks(asp-ng 版)   秘密掃描由本 repo 自己的 secrets 承接(asp-ci.yml 的 secrets job 與 gate.sh 各跑一次),沒有再接 asp-ng 版的 gitleaks.sh
 #   adr-index              docs/adr 沒有 README.md 索引,接了每次都略過
 #   retrospective-evidence 沒有狀態為 Retrospective 的 ADR,接了沒有受檢物
 #   format / lint          CI 沒裝 dprint、markdownlint-cli2,接了每次都略過

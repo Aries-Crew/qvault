@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ⚠️ 由 `asp render ci` 產生 — 勿手改(單一事實源:asp-gate.yaml)
-# source sha256: 199161a9b11f59b0acf91d934a5b203f2c1fb6fb3b33e62e1e05d69e90731271
+# source sha256: e42b23a5f5b3c92b1d34e3a686c52892d4377a7ca7e7be53b11c679cd856f519
 # renderer sha256: 79afcad25c856c7376762fa998fa81a161cd81254a629e7b1d17560d665ec0b6
 # ↑ 渲染器座標(#605):src/asp_cli/render.py+schema.py 的內容雜湊——asp-gate.yaml 沒動而渲染器動了時,只有這一行會變
 # ci 子集(layer:ci 的 builtin-script):pr-claims
