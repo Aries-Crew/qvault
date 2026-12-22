@@ -27,9 +27,11 @@ checks:
   - id: secrets
     layer: gate
     tool: gitleaks
-    args: [detect, --no-git]
+    args: [detect, --no-git, --redact, -v]
+    requires: ["cmd:gitleaks"]
     severity: blocker
     origin: "CLAUDE-IR-2 敏感資訊保護(密碼庫 repo 尤須)"
+    notes: "requires 宣告 cmd:gitleaks(#53):沒裝 gitleaks 的機器上 gate 判紅,不再是「通過但不完整」。-v 讓判紅時印出檔名與行號,--redact 把命中的值遮掉。"
 
   - id: commit-format
     layer: gate

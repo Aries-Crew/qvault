@@ -118,6 +118,7 @@ so a green run means a green project. What each layer covers and where it lives:
 | **UI ↔ CLI differential** | `tests/test_e2e_ui_cli.py` | the two paths decrypt each other's containers, the golden vector restores identically through all three APIs, and `inspect` agrees field by field |
 | **fuzz** | `tests/test_webui_fuzz.py` | 10,000 randomised requests (fixed seed) land only on a closed set of status codes, every non-2xx body is a JSON `{"error": …}`, the server thread survives, and not one file is written |
 | **project contract** | `tests/test_project_contract.py` | the dependency lists, the internal import graph (acyclic, every edge declared), the banned-module list, and this README section |
+| **gate** — the rendered `.asp/gate.sh`, in a throwaway copy of the tree | `tests/test_gate_secrets.py` | the `secrets` check blocks the gate when gitleaks is missing, names the file when it fires, and is handed `--redact` so a hit is not printed (gitleaks itself is faked — the argv is recorded — so nothing here is skipped on a machine without it) |
 
 Running one layer on its own is just a path argument, e.g.
 `python -m pytest -q tests/test_webui_fuzz.py`.
