@@ -6,17 +6,16 @@
 2. **判紅時說得出是哪個檔,而且不把秘密印出來。** 修前的參數沒有 `-v --redact`,
    判紅只有一句 `BLOCKER secrets`。
 
-這一檔測的是樹上的渲染物 `.asp/gate.sh`,不是 `qvault_core`。每一格都在一份拋棄式的
-工作卷副本裡跑,不寫版控中的檔。
+這一檔測的是樹上的渲染物 `.asp/gate.sh` 與它的宣告,不是 `qvault_core`。跑 gate 的三格
+都在一份拋棄式的工作卷副本裡跑,不寫版控中的檔;gitleaks 用假的(記參數、回指定退出碼),
+所以沒裝 gitleaks 的機器上也一格都不略過。
 """
 
 from __future__ import annotations
 
 import os
 import pathlib
-import secrets as _secrets
 import shutil
-import string
 import subprocess
 
 import pytest
@@ -63,21 +62,57 @@ def _run_gate(cwd, path):
                           text=True, env=env)
 
 
-def _path_without(tool):
-    """PATH 去掉每一個放著 `tool` 的目錄。"""
-    keep = [d for d in os.environ.get("PATH", "").split(os.pathsep)
-            if d and not os.access(os.path.join(d, tool), os.X_OK)]
+def _path_without(tool, tmp_path):
+    """PATH 上看不到 `tool`,其餘工具照舊。
+
+    放著 `tool` 的目錄整個拿掉,再把該目錄裡**其他**的可執行檔用符號連結補回來
+    (gitleaks 與 bash 同住一個目錄時,只拿掉目錄會連 bash 一起不見而假紅)。
+    """
+    keep, shadow = [], tmp_path / "path-shadow"
+    for d in filter(None, os.environ.get("PATH", "").split(os.pathsep)):
+        if not os.access(os.path.join(d, tool), os.X_OK):
+            keep.append(d)
+            continue
+        shadow.mkdir(exist_ok=True)
+        for name in os.listdir(d):
+            src = os.path.join(d, name)
+            if name != tool and os.access(src, os.X_OK) and not (shadow / name).exists():
+                os.symlink(src, shadow / name)
+    if shadow.exists():
+        keep.append(str(shadow))
     return os.pathsep.join(keep)
+
+
+def _fake_gitleaks(tmp_path, exit_code, stdout=""):
+    """PATH 最前面放一支假的 gitleaks:把收到的參數逐行記下來,印指定的輸出,回指定的退出碼。
+
+    用假的而不是真的,這樣沒裝 gitleaks 的機器(CI 的 tests job)上這幾格照跑、不略過。
+    回傳 (PATH, 參數紀錄檔)。
+    """
+    bindir = tmp_path / "fakebin"
+    bindir.mkdir(exist_ok=True)
+    argv_log = tmp_path / "gitleaks-argv.txt"
+    out_file = tmp_path / "gitleaks-stdout.txt"
+    out_file.write_text(stdout, encoding="utf-8")
+    script = bindir / "gitleaks"
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        f"printf '%s\\n' \"$@\" > '{argv_log}'\n"
+        f"cat '{out_file}'\n"
+        f"exit {exit_code}\n", encoding="utf-8")
+    script.chmod(0o755)
+    return str(bindir) + os.pathsep + os.environ.get("PATH", ""), argv_log
 
 
 def _secrets_lines(out):
     return [ln for ln in out.splitlines() if "secrets" in ln]
 
 
-def test_gate_is_not_green_when_gitleaks_is_missing(workcopy):
+def test_gate_is_not_green_when_gitleaks_is_missing(workcopy, tmp_path):
     """#53 AC-1:PATH 上沒有 gitleaks → gate 非零退出,而且點名是 secrets 缺工具。"""
-    path = _path_without("gitleaks")
+    path = _path_without("gitleaks", tmp_path)
     assert shutil.which("gitleaks", path=path) is None
+    assert shutil.which("bash", path=path) is not None
     r = _run_gate(workcopy, path)
     out = r.stdout + r.stderr
     assert r.returncode != 0, "缺 gitleaks 時 gate 仍回 0:\n" + out
@@ -87,41 +122,56 @@ def test_gate_is_not_green_when_gitleaks_is_missing(workcopy):
     assert "gate 通過" not in out, out
 
 
-def test_the_declaration_names_the_tool_it_needs():
-    """宣告面:`secrets` 帶 `requires: cmd:gitleaks`,參數含 `--redact`。
+def _declared(key):
+    """`asp-gate.yaml` 的 secrets 區塊裡,以 `key:` 開頭的那一行(不含 notes、origin 等散文欄)。
 
     讀原始文字而不是解析 YAML——專案的相依清單裡沒有 YAML 解析器(AGENTS.md 鐵律 2)。
     """
     text = (REPO_ROOT / "asp-gate.yaml").read_text(encoding="utf-8")
     block = text.split("  - id: secrets", 1)[1].split("  - id:", 1)[0]
-    assert "cmd:gitleaks" in block, block
-    assert "--redact" in block, block
+    lines = [ln.strip() for ln in block.splitlines() if ln.strip().startswith(f"{key}:")]
+    assert len(lines) == 1, (key, lines)
+    return lines[0]
 
 
-@pytest.mark.skipif(shutil.which("gitleaks") is None,
-                    reason="本機沒有 gitleaks;這一格要真的跑掃描")
-def test_a_planted_token_is_reported_with_its_file_and_redacted(workcopy):
-    """#53 AC-2:判紅時指得出檔名,輸出裡沒有 token 本身。
+def test_the_declaration_names_the_tool_and_the_redact_flag():
+    """宣告面:只看 `args:` 與 `requires:` 兩行。
 
-    token 在執行期組出來,不寫進本檔(寫進來的話這個 repo 自己的秘密掃描會先紅)。
+    第一版比對整個區塊的子字串,而同區塊的 `notes:` 自己就寫著 `--redact` 與
+    `cmd:gitleaks`——把 args 裡的 `--redact` 拿掉,那個版本照樣綠(複審第 1 輪 F1)。
     """
-    alphabet = string.ascii_letters + string.digits
-    token = "gh" + "p_" + "".join(_secrets.choice(alphabet) for _ in range(36))
-    planted = workcopy / "docs" / "planted-probe.md"
-    planted.parent.mkdir(parents=True, exist_ok=True)
-    planted.write_text(f"token = {token}\n", encoding="utf-8")
-    r = _run_gate(workcopy, os.environ["PATH"])
+    assert "--redact" in _declared("args"), _declared("args")
+    assert "-v" in _declared("args").replace(",", " ").replace("]", " ").split(), _declared("args")
+    assert "cmd:gitleaks" in _declared("requires"), _declared("requires")
+
+
+def test_the_rendered_gate_actually_passes_redact_to_gitleaks(workcopy, tmp_path):
+    """執行面:樹上的 `.asp/gate.sh` 真的把 `--redact` 交給 gitleaks。
+
+    宣告寫了不代表渲染物有帶(改了 asp-gate.yaml 而渲染物沒跟上、或有人手改 gate.sh)。
+    少了這個旗標,下次命中時完整的秘密會被印進 gate 的輸出與 CI 的 log。
+    """
+    path, argv_log = _fake_gitleaks(tmp_path, exit_code=0)
+    r = _run_gate(workcopy, path)
+    out = r.stdout + r.stderr
+    assert argv_log.exists(), "gate 沒有呼叫 gitleaks:\n" + out
+    argv = argv_log.read_text(encoding="utf-8").split("\n")
+    assert "--redact" in argv, argv
+    assert "-v" in argv, argv
+    assert argv[:2] == ["detect", "--no-git"], argv
+    assert "✅ secrets" in out, out
+
+
+def test_a_finding_blocks_the_gate_and_its_report_reaches_the_output(workcopy, tmp_path):
+    """#53 AC-2 的 gate 那一半:gitleaks 回非零 → secrets 判 blocker,而且它印的報告(檔名)傳得出來。
+
+    「值真的被遮掉」是 gitleaks 自己的行為,由上一格釘住我們有把 `--redact` 交給它;
+    用真的 gitleaks 植入假 token 的實測記在 PR #54 的描述與複審報告,不在這裡重跑。
+    """
+    report = "Finding:     token = REDACTED\nFile:        docs/planted-probe.md\nLine:        1\n"
+    path, _ = _fake_gitleaks(tmp_path, exit_code=1, stdout=report)
+    r = _run_gate(workcopy, path)
     out = r.stdout + r.stderr
     assert r.returncode != 0, out
     assert any("BLOCKER secrets" in ln for ln in out.splitlines()), out
-    assert "planted-probe.md" in out, "判紅了但沒有說是哪個檔:\n" + out
-    assert token not in out, "輸出裡出現了 token 本身(沒有 redact)"
-
-
-@pytest.mark.skipif(shutil.which("gitleaks") is None,
-                    reason="本機沒有 gitleaks;這一格要真的跑掃描")
-def test_a_clean_tree_still_passes_secrets(workcopy):
-    """對照組:乾淨的樹上 secrets 是 ✅(上一格的紅不是恆紅)。"""
-    r = _run_gate(workcopy, os.environ["PATH"])
-    out = r.stdout + r.stderr
-    assert "✅ secrets" in out, out
+    assert "docs/planted-probe.md" in out, "判紅了但 gitleaks 的報告沒有傳出來:\n" + out
