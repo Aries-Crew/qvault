@@ -33,7 +33,7 @@ AES-256-GCM 信封 + 可插拔 KEK 層。Rust/Tauri GUI 與打包**不在**自�
 
 ### 代發前的 gate 快檢(asp-ng 的 `python-lint`)——**完成前必須自己先過**
 
-broker 在代發你的 commit 之前,會用 **asp-ng 自己的 ruff 規則**檢查你改到的 `.py`;紅了就不代發,這一世記為失敗。這道檢查不在本 repo 的 `asp-gate.yaml` 裡,失敗訊息也可能只到「gate 快檢未通過:`python-lint`」一句為止——**所以要在完成前自己跑過**(#22 實錄:同一個錯連燒 4 世後被隔離)。
+broker 在代發你的 commit 之前,會用 **asp-ng 自己的 ruff 規則**檢查你改到的 `.py`;紅了就不代發,這一世記為失敗。這道檢查自 2026-12 起也列在本 repo 的 `asp-gate.yaml`(同一份規則 vendored 在 `policies/ruff.toml`,PR 的 `asp-gate` workflow 會跑),但 broker 那一側的失敗訊息也可能只到「gate 快檢未通過:`python-lint`」一句為止——**所以要在完成前自己跑過**(#22 實錄:同一個錯連燒 4 世後被隔離)。
 
 - 規則:`F`(pyflakes 全族)、`B005`、`B011`、`B015`、`PLR0124`;以 **`--ignore-noqa`** 執行——**`# noqa` 在 gate 下一律不算數**,別靠它。
 - 完成前跑(worker 映像內有 ruff):

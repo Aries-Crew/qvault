@@ -1,6 +1,20 @@
-# asp-gate.yaml — QVault 消費端標記(asp-ng 治理)。
-# 品質關由 CI(.github/workflows/ci.yml)承接:tests(pytest)+ secrets(gitleaks)。
-# 本檔目前作為消費端判定標記;完整 gate 檢查隨 onboard 級別提升逐步 vendoring。
+# asp-gate.yaml — QVault 的檢查單一事實源(asp-ng 消費端)。
+# 渲染(於 asp-ng checkout):
+#   asp render gate -s <本檔> -o .asp/gate.sh
+#   asp render ci --consumer -s <本檔> --out-dir <暫存目錄>   # 只取其中的 .asp/ci.sh
+# CI 由 .github/workflows/asp-gate.yml 跑 `bash .asp/gate.sh` 與 `bash .asp/ci.sh`;
+# pytest 與 gitleaks 仍由 .github/workflows/asp-ci.yml 的 tests / secrets 兩個 job 承接。
+# 檢查本體 vendored 自 asp-ng,來源記在 .asp/checks/VENDOR.lock。
+#
+# 沒有接的 asp-ng 檢查與理由:
+#   gitleaks(asp-ng 版)   本 repo 已有 secrets(asp-ci.yml 的 secrets job),不重複掃
+#   adr-index              docs/adr 沒有 README.md 索引,接了每次都略過
+#   retrospective-evidence 沒有狀態為 Retrospective 的 ADR,接了沒有受檢物
+#   format / lint          CI 沒裝 dprint、markdownlint-cli2,接了每次都略過
+#   test-mutex             腳本把產品碼路徑寫死成 src/,本 repo 的產品碼在 qvault_core/,接了永遠不會判紅(2026-12-22 實測)
+#   sast-opengrep          需要 opengrep 與 asp-ng 的規則集,本 repo 未 vendoring
+#   vendor-upstream / renderer-upstream  CI 讀不到私有的 asp-ng(asp-ng#692 的裁定)
+#   roadmap-* / promote-backlog / iron-rule-support / skill-* 等  需要 asp CLI 或只對 asp-ng 自己有意義
 version: 0.1
 checks:
   - id: tests
@@ -8,7 +22,7 @@ checks:
     tool: pytest
     args: [-q]
     severity: blocker
-    origin: "QVault 核心品質關:round-trip / tamper / KAT(AGENTS.md 鐵律 4)"
+    origin: "QVault 核心品質關:round-trip / tamper / KAT(AGENTS.md 鐵律 4);由 asp-ci.yml 的 tests job 執行"
 
   - id: secrets
     layer: gate
@@ -16,3 +30,69 @@ checks:
     args: [detect, --no-git]
     severity: blocker
     origin: "CLAUDE-IR-2 敏感資訊保護(密碼庫 repo 尤須)"
+
+  - id: commit-format
+    layer: gate
+    tool: builtin-regex
+    args:
+      pattern: '^(feat|fix|docs|refactor|test|chore|ci|revert)(\([a-z0-9_-]+\))?: .+'
+      integration_ref: develop
+    severity: blocker
+    origin: "Conventional Commits;develop 上 85 筆非 merge commit 全數合式(2026-12-22 實查)"
+
+  - id: python-lint
+    layer: gate
+    tool: builtin-script
+    args:
+      inputs: "受檢面 = 這一次變更集裡的 .py,內容取 git 物件;規則 = ${ASP_GATE_HOME}/policies/ruff.toml"
+    requires: ["${ASP_GATE_HOME}/policies/ruff.toml", "cmd:ruff"]
+    severity: blocker
+    origin: "asp-ng 的 ruff 規則;AGENTS.md 記的那道 broker 代發前檢查,同一份規則改在本 repo 的 CI 也跑"
+
+  - id: adr-draft
+    layer: gate
+    tool: builtin-script
+    args:
+      inputs: "env:ASP_GATE_PROJ 的 docs/adr;Draft 在冊時另讀這一次的變更集"
+    severity: blocker
+    origin: "鐵則:ADR 仍為 Draft 時不得實作"
+
+  - id: fact-check
+    layer: gate
+    tool: builtin-script
+    args:
+      inputs: "env:ASP_GATE_PROJ 的 .asp-fact-check.md,另取變更集"
+    severity: blocker
+    origin: "鐵則:外部事實先查證並記錄"
+
+  - id: unicode-safety
+    layer: gate
+    tool: builtin-script
+    args:
+      inputs: "env:ASP_GATE_PROJ 整棵受檢樹,以及範圍內的 commit 訊息"
+    severity: blocker
+    origin: "隱形字元與雙向控制字元"
+
+  - id: render-drift
+    layer: gate
+    tool: builtin-script
+    args:
+      inputs: "committed 渲染物 header 的 source sha256 vs 本檔實際 sha256"
+    severity: blocker
+    origin: "本檔改了而渲染物沒重渲染時判紅"
+
+  - id: vendor-verify
+    layer: gate
+    tool: builtin-script
+    args:
+      inputs: "env:ASP_GATE_PROJ 的 .asp/checks/VENDOR.lock"
+    severity: blocker
+    origin: "vendored 檢查本體被就地改動時判紅"
+
+  - id: pr-claims
+    layer: ci
+    tool: builtin-script
+    args:
+      inputs: "這一次變更集裡新增或修改的 .asp/pr/*.md"
+    severity: warning
+    origin: "PR 描述引用的測試名與檔案行號對不對得上樹"

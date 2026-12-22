@@ -1,0 +1,21 @@
+# policies/ruff.toml — Python lint 規則的單一事實源(#852)
+#
+# 住 /policies(人類 CODEOWNER)而不住受檢 repo 的 pyproject:broker 代發前的 gate
+# 以 `--config ${ASP_GATE_HOME}/policies/ruff.toml` 跑,受檢工作卷改不到它——若規則
+# 從工作卷的 pyproject 讀,worker 改掉 select 就能讓這一格變綠。同 opengrep 規則自持
+# 於 policies/opengrep 的理由(ADR-000 決策 44)。`pyproject.toml` 以 `extend` 指向
+# 本檔,本機 `ruff check` 與編輯器讀的是同一份。
+#
+# 選規則的判準:**機械性、零誤報、對得上重複出現過的 finding**——Matt Pocock「同一
+# 意見第二次就變檢查」。複審 findings 的 D 類「測試不證行為」在 7 張 PR 重複出現,
+# 下列 B015 / PLR0124 / B011 是其中可機械化的那幾形:
+#   F        pyflakes:未定義名稱(執行期 NameError)、未使用 import / 變數、重定義
+#   B015     無作用的比較陳述——寫了比較卻忘了 assert,斷言消失、測試照綠
+#   PLR0124  拿自己跟自己比——恆真/恆假的斷言
+#   B011     `assert False`(`python -O` 下整句消失)
+#   B005     strip 系傳**含重複字元**的多字元字串(實測 0.16.10:只在有重複字元時報,
+#            故 #657 的 `lstrip("./")` **抓不到**——那一形不在本檢查的保證範圍)
+# 加規則前先量命中數:零命中或一次修得完才開,不一次開滿(#852 AC-3)。
+
+[lint]
+select = ["F", "B005", "B011", "B015", "PLR0124"]

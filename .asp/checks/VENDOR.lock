@@ -1,0 +1,17 @@
+# .asp/checks/VENDOR.lock — vendored 檢查本體來源記錄
+# 格式:<檔名> <上游 repo> <上游路徑> <sha256> <ref>;<檔名> 相對於本檔所在目錄
+# 更新方式:自上游重新 vendoring 後以 sha256sum 更新對應列;勿就地改檔。
+# 註:.asp/gate.sh 與 .asp/ci.sh 是渲染物,不列此處——由 render-drift 以 source sha256 對帳。
+# upstream-checked: 2026-12-22
+python-lint.sh Aries-Crew/asp-ng .asp/checks/python-lint.sh 613ef7cc2d046a5ef8adce3ac0dd23a0315e7b864eb724da0e0c967f38b79a1d v1.1.12
+adr-draft.sh Aries-Crew/asp-ng .asp/checks/adr-draft.sh 56d4f307270444541ac72b20ac565379f12bae27e1ce2670f68e3958197e1fb0 v1.1.12
+fact-check.sh Aries-Crew/asp-ng .asp/checks/fact-check.sh ad680ef09a626e20baf81f1a3581a1c10caf7eb1ab5259f2c2bd54d53f93ea84 v1.1.12
+unicode-safety.sh Aries-Crew/asp-ng .asp/checks/unicode-safety.sh fb98ed46101c94e88029077518ea35a20bc6da66e56e61deec81b01faf8e7532 v1.1.12
+unicode_safety.py Aries-Crew/asp-ng .asp/checks/unicode_safety.py 52354c6de7c1639353e8515903c0cadf67383f8f09e39c3b9b3512368dcdea5b v1.1.12
+render-drift.sh Aries-Crew/asp-ng .asp/checks/render-drift.sh cd25f10ebae99433bef833f1dd52edf525b69af654f5f9aacec3f14bd0376d1d v1.1.12
+vendor-verify.sh Aries-Crew/asp-ng .asp/checks/vendor-verify.sh 43099717701b18f1b933a0b186af4cb5213d6e53ef81105d0f983b41f7065564 v1.1.12
+pr-claims.sh Aries-Crew/asp-ng .asp/checks/pr-claims.sh 899e301412c7eb6f4cdbf77415eda9e85901d9826085b56cf46431006f28eb6c v1.1.12
+../../policies/ruff.toml Aries-Crew/asp-ng policies/ruff.toml 216c400e9c6305b6301a85101e8b9cdec6a8915c1641a1af45a1d6773107c403 v1.1.12
+../lib/gate-base.sh Aries-Crew/asp-ng .asp/lib/gate-base.sh 194f102fd2e418a4fa468d6c3f1043f195a939d1d2a029736e2c118116dc6b3f v1.1.12
+../lib/level-gate.sh Aries-Crew/asp-ng .asp/lib/level-gate.sh e837713a241cf2e112901283d9b01efc30c84fa2c8aa88deac733356db149ca9 v1.1.12
+../lib/asp-level.sh Aries-Crew/asp-ng .asp/lib/asp-level.sh 1138df7af3ee6e779b3c18b1e2b39e881a266e00fc1b9887eb71932be20383c1 v1.1.12

@@ -1,0 +1,68 @@
+# asp-gate — 在 CI 跑 asp-ng 的 gate(`.asp/gate.sh`)。
+# 手寫 workflow:job 的步驟取自 `asp render ci --consumer` 的產物(gate job),
+# 沒有採用整份渲染物,因為本 repo 已有自己的 CI workflow、也不跑 MegaLinter。
+# 檢查清單住 asp-gate.yaml → .asp/gate.sh,改清單不必動本檔。
+name: asp-gate
+on:
+  pull_request:
+    branches: [develop, main]
+concurrency:
+  group: asp-gate-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # commit-format 需非 merge commit 歷史(PR ref 為合成 merge)
+          persist-credentials: false  # token 不留在 .git/config(#1018)
+      - name: ensure gitleaks（checksum-pinned vendoring;#631)
+        run: |
+          d="$HOME/.asp/tools"; b="$d/gitleaks-v8.30.1"
+          if [ ! -x "$b" ]; then
+            mkdir -p "$d"
+            curl --version | head -1
+            curl --fail --show-error --silent --location --connect-timeout 20 --retry 5 --retry-delay 2 --retry-all-errors --max-time 180 --retry-max-time 120 -o "$b.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+            if ! echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $b.tgz" | sha256sum -c -; then
+              echo "vendoring 失敗:gitleaks 下載檔與 pin 的 sha256 不符" >&2
+              echo "  url:             https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" >&2
+              echo "  actual-bytes:    $(wc -c < "$b.tgz")" >&2
+              echo "  actual-sha256:   $(sha256sum "$b.tgz" | cut -d" " -f1)" >&2
+              echo "  expected-sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" >&2
+              exit 1
+            fi
+            tar -xzOf "$b.tgz" gitleaks > "$b.tmp"
+            chmod +x "$b.tmp" && mv "$b.tmp" "$b"
+            rm -f "$b.tgz"
+          fi
+          ln -sfn "$(basename "$b")" "$d/gitleaks"
+          echo "$d" >> "$GITHUB_PATH"
+      - name: ensure ruff（checksum-pinned vendoring;#852)
+        run: |
+          d="$HOME/.asp/tools"; b="$d/ruff-0.16.10"
+          if [ ! -x "$b" ]; then
+            mkdir -p "$d"
+            curl --version | head -1
+            curl --fail --show-error --silent --location --connect-timeout 20 --retry 5 --retry-delay 2 --retry-all-errors --max-time 180 --retry-max-time 120 -o "$b.tgz" https://github.com/astral-sh/ruff/releases/download/0.16.10/ruff-x86_64-unknown-linux-gnu.tar.gz
+            if ! echo "9567ff1201e2fb3da31ff04c35587d768c66d6cb42dfa84de474e2bfe360b608  $b.tgz" | sha256sum -c -; then
+              echo "vendoring 失敗:ruff 下載檔與 pin 的 sha256 不符" >&2
+              echo "  url:             https://github.com/astral-sh/ruff/releases/download/0.16.10/ruff-x86_64-unknown-linux-gnu.tar.gz" >&2
+              echo "  actual-bytes:    $(wc -c < "$b.tgz")" >&2
+              echo "  actual-sha256:   $(sha256sum "$b.tgz" | cut -d" " -f1)" >&2
+              echo "  expected-sha256: 9567ff1201e2fb3da31ff04c35587d768c66d6cb42dfa84de474e2bfe360b608" >&2
+              exit 1
+            fi
+            tar -xzOf "$b.tgz" ruff-x86_64-unknown-linux-gnu/ruff > "$b.tmp"
+            chmod +x "$b.tmp" && mv "$b.tmp" "$b"
+            rm -f "$b.tgz"
+          fi
+          ln -sfn "$(basename "$b")" "$d/ruff"
+          echo "$d" >> "$GITHUB_PATH"
+      - name: gate(committed 渲染物,與本地同一份 → 判定一致)
+        run: bash .asp/gate.sh
+      - name: ci 檢查(committed 渲染物;清單住 .asp/ci.sh,不住本檔)
+        run: bash .asp/ci.sh
