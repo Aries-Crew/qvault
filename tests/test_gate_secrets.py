@@ -28,8 +28,11 @@ GIT_ENV = {
 }
 
 #: gate 讀的環境變數;測試不繼承呼叫端的值(CI 的 PR job 會帶 GITHUB_BASE_REF)。
+#: `GITHUB_STEP_SUMMARY` / `GITHUB_ACTIONS` 也要剝:gate 看到前者會往那個檔追加結果表,
+#: 看到後者會印 `::group::` 等 workflow 指令——測試裡的 gate 不是這個 job 的 gate。
 STRIP = ("GITHUB_BASE_REF", "ASP_GATE_BASE", "ASP_GATE_BASE_SHA", "ASP_GATE_HOME",
-         "ASP_GATE_PROJ", "ASP_GATE_STRICT", "ASP_GATE_MARKERS")
+         "ASP_GATE_PROJ", "ASP_GATE_STRICT", "ASP_GATE_MARKERS",
+         "GITHUB_STEP_SUMMARY", "GITHUB_ACTIONS")
 
 
 def _git(cwd, *args):
@@ -175,3 +178,22 @@ def test_a_finding_blocks_the_gate_and_its_report_reaches_the_output(workcopy, t
     assert r.returncode != 0, out
     assert any("BLOCKER secrets" in ln for ln in out.splitlines()), out
     assert "docs/planted-probe.md" in out, "判紅了但 gitleaks 的報告沒有傳出來:\n" + out
+
+
+def test_running_the_gate_here_does_not_write_the_callers_step_summary(workcopy, tmp_path,
+                                                                        monkeypatch):
+    """測試跑 gate 不得把結果寫進呼叫端的 `GITHUB_STEP_SUMMARY`。
+
+    `.asp/gate.sh` 在那個變數非空時會往該檔追加一張結果表。CI 的 tests job 帶著它;
+    不剝掉的話,這一檔用假 gitleaks 跑出來的「secrets ❌ BLOCKER」會出現在 tests job
+    的 summary 上——job 是綠的,看 summary 的人卻以為秘密掃描判紅(複審第 2 輪 F1)。
+    """
+    summary = tmp_path / "caller-step-summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    path, _ = _fake_gitleaks(tmp_path, exit_code=1, stdout="File: docs/x.md\n")
+    r = _run_gate(workcopy, path)
+    assert any("BLOCKER secrets" in ln for ln in (r.stdout + r.stderr).splitlines())
+    assert not summary.exists() or summary.read_text(encoding="utf-8") == "", (
+        "gate 寫進了呼叫端的 step summary:\n" + summary.read_text(encoding="utf-8"))
+    assert "::group::" not in r.stdout, "gate 以為自己在 Actions 上(GITHUB_ACTIONS 沒有剝掉)"
